@@ -304,8 +304,8 @@
 
           <div class="form-row-2">
             <div>
-              <label for="reserveDate">예약 날짜</label>
-              <input type="date" id="reserveDate" required />
+              <label for="reservationDate">예약 날짜</label>
+              <input type="date" id="reservationDate" required />
             </div>
             <div>
               <label for="periodSelect">교시 (1~6교시)</label>
@@ -338,8 +338,8 @@
               </select>
             </div>
             <div>
-              <label for="classNo">반</label>
-              <input type="number" id="classNo" min="1" max="20" value="1" required />
+              <label for="className">반</label>
+              <input type="text" id="className" placeholder="예: 1 또는 1반" maxlength="10" required />
             </div>
           </div>
 
@@ -432,21 +432,16 @@
   </main>
 
   <script>
-    // =========================================================
-    // Supabase 연결 설정 (Project URL & Publishable key)
-    // =========================================================
     const SUPABASE_URL = "https://cualtfvszpbvzzuxyryo.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_U9Ey3zsyn4cNJHD1Do6r6w_hs0Pa0db";
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    // 전역 상태
     let rooms = [];
     let reservations = [];
     let currentMonday = getMonday(new Date());
     let charts = { room: null, congestion: null, grade: null };
 
-    // 유틸: 날짜 YYYY-MM-DD 변환 (로컬 기준)
     function formatDate(dateObj) {
       const y = dateObj.getFullYear();
       const m = String(dateObj.getMonth() + 1).padStart(2, "0");
@@ -454,16 +449,14 @@
       return `${y}-${m}-${d}`;
     }
 
-    // 유틸: 해당 주의 월요일 구하기
     function getMonday(date) {
       const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-      const day = d.getDay(); // 0(일) ~ 6(토)
+      const day = d.getDay();
       const diff = day === 0 ? -6 : 1 - day;
       d.setDate(d.getDate() + diff);
       return d;
     }
 
-    // 유틸: XSS 방지 이스케이프
     function escapeHtml(str) {
       return String(str)
         .replace(/&/g, "&amp;")
@@ -472,7 +465,6 @@
         .replace(/"/g, "&quot;");
     }
 
-    // 알림 배너 표시
     function showToast(message, type = "success") {
       const box = document.getElementById("toastBox");
       box.textContent = message;
@@ -485,7 +477,7 @@
 
     // 1. 초기 데이터 로드
     async function loadInitialData() {
-      document.getElementById("reserveDate").value = formatDate(new Date());
+      document.getElementById("reservationDate").value = formatDate(new Date());
 
       const { data: roomData, error: roomErr } = await sb
         .from("rooms")
@@ -493,7 +485,7 @@
         .order("id", { ascending: true });
 
       if (roomErr) {
-        showToast("특별실 목록을 불러오지 못했습니다. SQL 실행 및 RLS 정책을 확인하세요.", "error");
+        showToast(`특별실 목록 오류: ${roomErr.message}`, "error");
         console.error(roomErr);
         return;
       }
@@ -524,11 +516,11 @@
       const { data, error } = await sb
         .from("reservations")
         .select("*")
-        .order("reserve_date", { ascending: true })
+        .order("reservation_date", { ascending: true })
         .order("period", { ascending: true });
 
       if (error) {
-        showToast("예약 내역 조회 중 오류가 발생했습니다.", "error");
+        showToast(`예약 내역 조회 오류: ${error.message}`, "error");
         console.error(error);
         return;
       }
@@ -539,24 +531,27 @@
       renderCharts();
     }
 
-    // 2. 예약 등록 (이중 예약 차단 포함)
+    // 2. 예약 등록
     document.getElementById("reserveForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const submitBtn = document.getElementById("submitBtn");
       submitBtn.disabled = true;
 
+      const rawClass = document.getElementById("className").value.trim();
+      const classValue = /^\d+$/.test(rawClass) ? Number(rawClass) : rawClass;
+
       const payload = {
         room_id: Number(document.getElementById("roomSelect").value),
-        reserve_date: document.getElementById("reserveDate").value,
+        reservation_date: document.getElementById("reservationDate").value,
         period: Number(document.getElementById("periodSelect").value),
         teacher_name: document.getElementById("teacherName").value.trim(),
         grade: Number(document.getElementById("gradeSelect").value),
-        class_no: Number(document.getElementById("classNo").value),
+        class_name: classValue,
         purpose: document.getElementById("purpose").value.trim()
       };
 
-      if (!payload.teacher_name || !payload.purpose) {
-        showToast("교사 이름과 사용 목적을 모두 입력해 주세요.", "error");
+      if (!payload.teacher_name || !payload.purpose || !rawClass) {
+        showToast("필수 항목을 모두 입력해 주세요.", "error");
         submitBtn.disabled = false;
         return;
       }
@@ -564,7 +559,6 @@
       const { error } = await sb.from("reservations").insert([payload]);
 
       if (error) {
-        // PostgreSQL unique_violation 코드: 23505
         if (error.code === "23505" || (error.message && error.message.includes("unique"))) {
           showToast("⚠️ 이미 예약된 특별실·날짜·교시입니다. 다른 시간이나 특별실을 선택해 주세요.", "error");
         } else {
@@ -612,7 +606,7 @@
         weekDates.forEach((d) => {
           const dateStr = formatDate(d);
           const matched = reservations.filter((r) => {
-            const sameSlot = r.reserve_date === dateStr && r.period === period;
+            const sameSlot = r.reservation_date === dateStr && r.period === period;
             if (!sameSlot) return false;
             return filterRoomId === "all" ? true : r.room_id === Number(filterRoomId);
           });
@@ -623,7 +617,7 @@
             td.className = "slot-empty";
             td.textContent = "+ 예약 가능";
             td.onclick = () => {
-              document.getElementById("reserveDate").value = dateStr;
+              document.getElementById("reservationDate").value = dateStr;
               document.getElementById("periodSelect").value = String(period);
               if (filterRoomId !== "all") {
                 document.getElementById("roomSelect").value = filterRoomId;
@@ -636,7 +630,7 @@
             td.innerHTML = `
               <div class="slot-booked">
                 <strong>${escapeHtml(item.teacher_name)} 선생님</strong>
-                ${item.grade}학년 ${item.class_no}반<br/>
+                ${item.grade}학년 ${escapeHtml(item.class_name)}반<br/>
                 ${escapeHtml(item.purpose)}
               </div>
             `;
@@ -644,7 +638,7 @@
             td.innerHTML = `<div class="slot-multi">` + matched.map((item) => `
               <div class="slot-booked">
                 <strong>[${escapeHtml(roomMap[item.room_id] || "특별실")}] ${escapeHtml(item.teacher_name)}</strong>
-                ${item.grade}-${item.class_no} · ${escapeHtml(item.purpose)}
+                ${item.grade}-${escapeHtml(item.class_name)} · ${escapeHtml(item.purpose)}
               </div>
             `).join("") + `</div>`;
           }
@@ -681,7 +675,7 @@
       const filtered = reservations.filter((r) => {
         if (teacherKw && !r.teacher_name.toLowerCase().includes(teacherKw)) return false;
         if (roomFilter !== "all" && r.room_id !== Number(roomFilter)) return false;
-        if (dateFilter && r.reserve_date !== dateFilter) return false;
+        if (dateFilter && r.reservation_date !== dateFilter) return false;
         return true;
       });
 
@@ -692,10 +686,10 @@
 
       tbody.innerHTML = filtered.map((r) => `
         <tr>
-          <td>${escapeHtml(r.reserve_date)}</td>
+          <td>${escapeHtml(r.reservation_date)}</td>
           <td>${r.period}교시</td>
           <td><strong>${escapeHtml(roomMap[r.room_id] || "-")}</strong></td>
-          <td>${r.grade}학년 ${r.class_no}반</td>
+          <td>${r.grade}학년 ${escapeHtml(r.class_name)}반</td>
           <td>${escapeHtml(r.teacher_name)}</td>
           <td>${escapeHtml(r.purpose)}</td>
           <td>
@@ -731,7 +725,6 @@
 
     // 5. Chart.js 통계 차트 3종 렌더링
     function renderCharts() {
-      // (1) 특별실별 이용률
       const roomLabels = rooms.map((r) => r.name);
       const roomCounts = rooms.map((r) =>
         reservations.filter((item) => item.room_id === r.id).length
@@ -754,7 +747,6 @@
         }
       });
 
-      // (2) 요일 × 교시별 혼잡도 (월~금 기준 1~6교시 누적 막대)
       const dayLabels = ["월", "화", "수", "목", "금"];
       const periodColors = ["#a7f3d0", "#6ee7b7", "#34d399", "#f9a8d4", "#f472b6", "#ec4899"];
       const periodDatasets = [1, 2, 3, 4, 5, 6].map((p, idx) => ({
@@ -762,8 +754,8 @@
         backgroundColor: periodColors[idx],
         data: [1, 2, 3, 4, 5].map((dow) =>
           reservations.filter((item) => {
-            const [y, m, d] = item.reserve_date.split("-").map(Number);
-            const day = new Date(y, m - 1, d).getDay(); // 월=1 ~ 금=5
+            const [y, m, d] = item.reservation_date.split("-").map(Number);
+            const day = new Date(y, m - 1, d).getDay();
             return day === dow && item.period === p;
           }).length
         )
@@ -784,7 +776,6 @@
         }
       });
 
-      // (3) 학년별 이용 횟수 (1~6학년)
       const gradeLabels = ["1학년", "2학년", "3학년", "4학년", "5학년", "6학년"];
       const gradeCounts = [1, 2, 3, 4, 5, 6].map((g) =>
         reservations.filter((item) => item.grade === g).length
@@ -813,7 +804,6 @@
       });
     }
 
-    // 앱 시작
     loadInitialData();
   </script>
 </body>
