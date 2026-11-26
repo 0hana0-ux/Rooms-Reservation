@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>초등학교 특별실 예약 시스템</title>
+  <!-- Supabase JS SDK & Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6faf7;
+      --card: #ffffff;
+      --primary: #2e8b57;
+      --primary-light: #e7f5ee;
+      --accent: #ec6d8f;
+      --accent-light: #fdecef;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #dce7e0;
+      --danger: #dc2626;
+      --shadow: 0 4px 14px rgba(31, 41, 55, 0.06);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: linear-gradient(135deg, #2e8b57 0%, #3ca36b 65%, #ec6d8f 100%);
+      color: #fff;
+      padding: 22px 20px;
+      box-shadow: var(--shadow);
+    }
+    .header-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .privacy-badge {
+      background: rgba(255, 255, 255, 0.2);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 22px auto 48px;
+      padding: 0 16px;
+      display: grid;
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .card-title {
+      margin: 0 0 14px;
+      font-size: 1.12rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: #14532d;
+    }
+
+    .top-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .top-grid { grid-template-columns: 1fr; }
+    }
+
+    .form-grid {
+      display: grid;
+      gap: 12px;
+    }
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: #374151;
+    }
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 0.94rem;
+      background: #fff;
+      color: var(--text);
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(46, 139, 87, 0.14);
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 9px;
+      padding: 10px 14px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      transition: 0.15s ease;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      width: 100%;
+    }
+    .btn-primary:hover { background: #257347; }
+    .btn-secondary {
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+    .btn-secondary:hover { background: #d4eee0; }
+    .btn-danger {
+      background: var(--accent-light);
+      color: var(--danger);
+      padding: 5px 10px;
+      font-size: 0.8rem;
+    }
+    .btn-danger:hover { background: #fbd5dc; }
+
+    /* 알림 메시지 */
+    .toast {
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      display: none;
+    }
+    .toast.show { display: block; }
+    .toast.success { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .toast.error { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+    /* 주간 시간표 */
+    .timetable-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .timetable-controls select,
+    .timetable-controls input {
+      width: auto;
+      min-width: 140px;
+    }
+    .week-label {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--primary);
+      margin: 0 4px;
+    }
+    .table-wrap {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+      font-size: 0.88rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 6px;
+      text-align: center;
+      vertical-align: middle;
+    }
+    th {
+      background: var(--primary-light);
+      color: #14532d;
+      font-weight: 700;
+    }
+    td.period-col {
+      background: #f9fbf9;
+      font-weight: 700;
+      width: 72px;
+    }
+    .slot-empty {
+      color: #9ca3af;
+      font-size: 0.8rem;
+      cursor: pointer;
+      height: 58px;
+    }
+    .slot-empty:hover {
+      background: #f0fdf4;
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .slot-booked {
+      background: var(--accent-light);
+      color: #881337;
+      border-radius: 8px;
+      padding: 5px 6px;
+      font-size: 0.8rem;
+      line-height: 1.35;
+    }
+    .slot-booked strong {
+      display: block;
+      font-size: 0.84rem;
+      color: #9f1239;
+    }
+    .slot-multi {
+      display: grid;
+      gap: 4px;
+      text-align: left;
+    }
+
+    /* 검색 영역 */
+    .search-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr auto auto;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 768px) {
+      .search-bar { grid-template-columns: 1fr; }
+    }
+
+    /* 차트 3종 */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 960px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+    .chart-box {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: #fcfefd;
+    }
+    .chart-box h3 {
+      margin: 0 0 10px;
+      font-size: 0.96rem;
+      color: #1f2937;
+      text-align: center;
+    }
+    .chart-canvas-wrap {
+      position: relative;
+      height: 240px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <h1>🏫 초등학교 특별실 예약 시스템</h1>
+      <span class="privacy-badge">교직원 전용 · 학생 개인정보 미수집</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="toastBox" class="toast"></div>
+
+    <!-- 상단: 예약 등록 + 주간 시간표 -->
+    <section class="top-grid">
+      <!-- 1. 예약 등록 -->
+      <div class="card">
+        <h2 class="card-title">📝 특별실 예약 등록</h2>
+        <form id="reserveForm" class="form-grid">
+          <div>
+            <label for="roomSelect">특별실 선택</label>
+            <select id="roomSelect" required></select>
+          </div>
+
+          <div class="form-row-2">
+            <div>
+              <label for="reserveDate">예약 날짜</label>
+              <input type="date" id="reserveDate" required />
+            </div>
+            <div>
+              <label for="periodSelect">교시 (1~6교시)</label>
+              <select id="periodSelect" required>
+                <option value="1">1교시</option>
+                <option value="2">2교시</option>
+                <option value="3">3교시</option>
+                <option value="4">4교시</option>
+                <option value="5">5교시</option>
+                <option value="6">6교시</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label for="teacherName">교사 이름</label>
+            <input type="text" id="teacherName" placeholder="예: 김하늘" maxlength="20" required />
+          </div>
+
+          <div class="form-row-2">
+            <div>
+              <label for="gradeSelect">학년 (1~6학년)</label>
+              <select id="gradeSelect" required>
+                <option value="1">1학년</option>
+                <option value="2">2학년</option>
+                <option value="3">3학년</option>
+                <option value="4">4학년</option>
+                <option value="5">5학년</option>
+                <option value="6">6학년</option>
+              </select>
+            </div>
+            <div>
+              <label for="classNo">반</label>
+              <input type="number" id="classNo" min="1" max="20" value="1" required />
+            </div>
+          </div>
+
+          <div>
+            <label for="purpose">사용 목적</label>
+            <input type="text" id="purpose" placeholder="예: 과학 실험 수업, 합창 연습" maxlength="50" required />
+          </div>
+
+          <button type="submit" class="btn-primary" id="submitBtn">예약 등록하기</button>
+        </form>
+      </div>
+
+      <!-- 2. 주간 시간표 조회 -->
+      <div class="card">
+        <h2 class="card-title">
+          <span>📅 주간 시간표 조회 (월~금)</span>
+          <small style="font-weight:500; color:var(--muted);">빈 칸 클릭 시 날짜·교시 자동 선택</small>
+        </h2>
+
+        <div class="timetable-controls">
+          <select id="timetableRoomFilter">
+            <option value="all">전체 특별실 보기</option>
+          </select>
+          <button type="button" class="btn-secondary" id="prevWeekBtn">◀ 이전 주</button>
+          <span class="week-label" id="weekRangeText"></span>
+          <button type="button" class="btn-secondary" id="nextWeekBtn">다음 주 ▶</button>
+          <button type="button" class="btn-secondary" id="thisWeekBtn">이번 주</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr id="timetableHeadRow"></tr>
+            </thead>
+            <tbody id="timetableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 예약 검색 및 취소 -->
+    <section class="card">
+      <h2 class="card-title">🔍 예약 검색 및 취소</h2>
+      <div class="search-bar">
+        <input type="text" id="searchTeacher" placeholder="교사명 검색" />
+        <select id="searchRoom">
+          <option value="all">전체 특별실</option>
+        </select>
+        <input type="date" id="searchDate" />
+        <button type="button" class="btn-secondary" id="searchBtn">검색</button>
+        <button type="button" class="btn-secondary" id="resetSearchBtn">초기화</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>날짜</th>
+              <th>교시</th>
+              <th>특별실</th>
+              <th>학년/반</th>
+              <th>교사명</th>
+              <th>사용 목적</th>
+              <th>관리</th>
+            </tr>
+          </thead>
+          <tbody id="reservationListBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Chart.js 통계 시각화 -->
+    <section class="card">
+      <h2 class="card-title">📊 특별실 이용 통계</h2>
+      <div class="charts-grid">
+        <div class="chart-box">
+          <h3>특별실별 이용률 (건수)</h3>
+          <div class="chart-canvas-wrap"><canvas id="roomChart"></canvas></div>
+        </div>
+        <div class="chart-box">
+          <h3>요일 × 교시별 혼잡도</h3>
+          <div class="chart-canvas-wrap"><canvas id="congestionChart"></canvas></div>
+        </div>
+        <div class="chart-box">
+          <h3>학년별 이용 횟수</h3>
+          <div class="chart-canvas-wrap"><canvas id="gradeChart"></canvas></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================
+    // Supabase 연결 설정 (Project URL & Publishable key)
+    // =========================================================
+    const SUPABASE_URL = "https://cualtfvszpbvzzuxyryo.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_U9Ey3zsyn4cNJHD1Do6r6w_hs0Pa0db";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // 전역 상태
+    let rooms = [];
+    let reservations = [];
+    let currentMonday = getMonday(new Date());
+    let charts = { room: null, congestion: null, grade: null };
+
+    // 유틸: 날짜 YYYY-MM-DD 변환 (로컬 기준)
+    function formatDate(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    // 유틸: 해당 주의 월요일 구하기
+    function getMonday(date) {
+      const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+      const day = d.getDay(); // 0(일) ~ 6(토)
+      const diff = day === 0 ? -6 : 1 - day;
+      d.setDate(d.getDate() + diff);
+      return d;
+    }
+
+    // 유틸: XSS 방지 이스케이프
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // 알림 배너 표시
+    function showToast(message, type = "success") {
+      const box = document.getElementById("toastBox");
+      box.textContent = message;
+      box.className = `toast show ${type}`;
+      clearTimeout(box._timer);
+      box._timer = setTimeout(() => {
+        box.classList.remove("show");
+      }, 4000);
+    }
+
+    // 1. 초기 데이터 로드
+    async function loadInitialData() {
+      document.getElementById("reserveDate").value = formatDate(new Date());
+
+      const { data: roomData, error: roomErr } = await sb
+        .from("rooms")
+        .select("*")
+        .order("id", { ascending: true });
+
+      if (roomErr) {
+        showToast("특별실 목록을 불러오지 못했습니다. SQL 실행 및 RLS 정책을 확인하세요.", "error");
+        console.error(roomErr);
+        return;
+      }
+
+      rooms = roomData || [];
+      populateRoomSelects();
+      await fetchReservations();
+    }
+
+    function populateRoomSelects() {
+      const roomSelect = document.getElementById("roomSelect");
+      const timetableFilter = document.getElementById("timetableRoomFilter");
+      const searchRoom = document.getElementById("searchRoom");
+
+      roomSelect.innerHTML = "";
+      timetableFilter.innerHTML = `<option value="all">전체 특별실 보기</option>`;
+      searchRoom.innerHTML = `<option value="all">전체 특별실</option>`;
+
+      rooms.forEach((r) => {
+        const label = r.location ? `${r.name} (${r.location})` : r.name;
+        roomSelect.insertAdjacentHTML("beforeend", `<option value="${r.id}">${escapeHtml(label)}</option>`);
+        timetableFilter.insertAdjacentHTML("beforeend", `<option value="${r.id}">${escapeHtml(r.name)}</option>`);
+        searchRoom.insertAdjacentHTML("beforeend", `<option value="${r.id}">${escapeHtml(r.name)}</option>`);
+      });
+    }
+
+    async function fetchReservations() {
+      const { data, error } = await sb
+        .from("reservations")
+        .select("*")
+        .order("reserve_date", { ascending: true })
+        .order("period", { ascending: true });
+
+      if (error) {
+        showToast("예약 내역 조회 중 오류가 발생했습니다.", "error");
+        console.error(error);
+        return;
+      }
+
+      reservations = data || [];
+      renderTimetable();
+      renderReservationList();
+      renderCharts();
+    }
+
+    // 2. 예약 등록 (이중 예약 차단 포함)
+    document.getElementById("reserveForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById("submitBtn");
+      submitBtn.disabled = true;
+
+      const payload = {
+        room_id: Number(document.getElementById("roomSelect").value),
+        reserve_date: document.getElementById("reserveDate").value,
+        period: Number(document.getElementById("periodSelect").value),
+        teacher_name: document.getElementById("teacherName").value.trim(),
+        grade: Number(document.getElementById("gradeSelect").value),
+        class_no: Number(document.getElementById("classNo").value),
+        purpose: document.getElementById("purpose").value.trim()
+      };
+
+      if (!payload.teacher_name || !payload.purpose) {
+        showToast("교사 이름과 사용 목적을 모두 입력해 주세요.", "error");
+        submitBtn.disabled = false;
+        return;
+      }
+
+      const { error } = await sb.from("reservations").insert([payload]);
+
+      if (error) {
+        // PostgreSQL unique_violation 코드: 23505
+        if (error.code === "23505" || (error.message && error.message.includes("unique"))) {
+          showToast("⚠️ 이미 예약된 특별실·날짜·교시입니다. 다른 시간이나 특별실을 선택해 주세요.", "error");
+        } else {
+          showToast(`예약 등록 실패: ${error.message}`, "error");
+        }
+        await fetchReservations();
+        submitBtn.disabled = false;
+        return;
+      }
+
+      showToast("✅ 특별실 예약이 완료되었습니다!", "success");
+      document.getElementById("purpose").value = "";
+      await fetchReservations();
+      submitBtn.disabled = false;
+    });
+
+    // 3. 주간 시간표 렌더링
+    function renderTimetable() {
+      const filterRoomId = document.getElementById("timetableRoomFilter").value;
+      const headRow = document.getElementById("timetableHeadRow");
+      const tbody = document.getElementById("timetableBody");
+      const dayNames = ["월", "화", "수", "목", "금"];
+
+      const weekDates = [];
+      for (let i = 0; i < 5; i++) {
+        const d = new Date(currentMonday);
+        d.setDate(currentMonday.getDate() + i);
+        weekDates.push(d);
+      }
+
+      document.getElementById("weekRangeText").textContent =
+        `${formatDate(weekDates[0])} ~ ${formatDate(weekDates[4])}`;
+
+      headRow.innerHTML = `<th>교시</th>` + weekDates.map((d, idx) =>
+        `<th>${dayNames[idx]} (${d.getMonth() + 1}/${d.getDate()})</th>`
+      ).join("");
+
+      const roomMap = Object.fromEntries(rooms.map((r) => [r.id, r.name]));
+      tbody.innerHTML = "";
+
+      for (let period = 1; period <= 6; period++) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td class="period-col">${period}교시</td>`;
+
+        weekDates.forEach((d) => {
+          const dateStr = formatDate(d);
+          const matched = reservations.filter((r) => {
+            const sameSlot = r.reserve_date === dateStr && r.period === period;
+            if (!sameSlot) return false;
+            return filterRoomId === "all" ? true : r.room_id === Number(filterRoomId);
+          });
+
+          const td = document.createElement("td");
+
+          if (matched.length === 0) {
+            td.className = "slot-empty";
+            td.textContent = "+ 예약 가능";
+            td.onclick = () => {
+              document.getElementById("reserveDate").value = dateStr;
+              document.getElementById("periodSelect").value = String(period);
+              if (filterRoomId !== "all") {
+                document.getElementById("roomSelect").value = filterRoomId;
+              }
+              document.getElementById("teacherName").focus();
+              showToast(`${dateStr} ${period}교시가 예약 폼에 선택되었습니다.`, "success");
+            };
+          } else if (filterRoomId !== "all") {
+            const item = matched[0];
+            td.innerHTML = `
+              <div class="slot-booked">
+                <strong>${escapeHtml(item.teacher_name)} 선생님</strong>
+                ${item.grade}학년 ${item.class_no}반<br/>
+                ${escapeHtml(item.purpose)}
+              </div>
+            `;
+          } else {
+            td.innerHTML = `<div class="slot-multi">` + matched.map((item) => `
+              <div class="slot-booked">
+                <strong>[${escapeHtml(roomMap[item.room_id] || "특별실")}] ${escapeHtml(item.teacher_name)}</strong>
+                ${item.grade}-${item.class_no} · ${escapeHtml(item.purpose)}
+              </div>
+            `).join("") + `</div>`;
+          }
+
+          tr.appendChild(td);
+        });
+
+        tbody.appendChild(tr);
+      }
+    }
+
+    document.getElementById("timetableRoomFilter").addEventListener("change", renderTimetable);
+    document.getElementById("prevWeekBtn").addEventListener("click", () => {
+      currentMonday.setDate(currentMonday.getDate() - 7);
+      renderTimetable();
+    });
+    document.getElementById("nextWeekBtn").addEventListener("click", () => {
+      currentMonday.setDate(currentMonday.getDate() + 7);
+      renderTimetable();
+    });
+    document.getElementById("thisWeekBtn").addEventListener("click", () => {
+      currentMonday = getMonday(new Date());
+      renderTimetable();
+    });
+
+    // 4. 예약 검색 및 취소
+    function renderReservationList() {
+      const teacherKw = document.getElementById("searchTeacher").value.trim().toLowerCase();
+      const roomFilter = document.getElementById("searchRoom").value;
+      const dateFilter = document.getElementById("searchDate").value;
+      const tbody = document.getElementById("reservationListBody");
+      const roomMap = Object.fromEntries(rooms.map((r) => [r.id, r.name]));
+
+      const filtered = reservations.filter((r) => {
+        if (teacherKw && !r.teacher_name.toLowerCase().includes(teacherKw)) return false;
+        if (roomFilter !== "all" && r.room_id !== Number(roomFilter)) return false;
+        if (dateFilter && r.reserve_date !== dateFilter) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="color:var(--muted); padding:20px;">조건에 맞는 예약 내역이 없습니다.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((r) => `
+        <tr>
+          <td>${escapeHtml(r.reserve_date)}</td>
+          <td>${r.period}교시</td>
+          <td><strong>${escapeHtml(roomMap[r.room_id] || "-")}</strong></td>
+          <td>${r.grade}학년 ${r.class_no}반</td>
+          <td>${escapeHtml(r.teacher_name)}</td>
+          <td>${escapeHtml(r.purpose)}</td>
+          <td>
+            <button type="button" class="btn-danger" onclick="deleteReservation(${r.id})">예약 취소</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    async function deleteReservation(id) {
+      if (!confirm("이 예약을 취소하시겠습니까?")) return;
+
+      const { error } = await sb.from("reservations").delete().eq("id", id);
+      if (error) {
+        showToast(`예약 취소 실패: ${error.message}`, "error");
+        return;
+      }
+
+      showToast("예약이 취소되었습니다.", "success");
+      await fetchReservations();
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", renderReservationList);
+    document.getElementById("searchTeacher").addEventListener("input", renderReservationList);
+    document.getElementById("searchRoom").addEventListener("change", renderReservationList);
+    document.getElementById("searchDate").addEventListener("change", renderReservationList);
+    document.getElementById("resetSearchBtn").addEventListener("click", () => {
+      document.getElementById("searchTeacher").value = "";
+      document.getElementById("searchRoom").value = "all";
+      document.getElementById("searchDate").value = "";
+      renderReservationList();
+    });
+
+    // 5. Chart.js 통계 차트 3종 렌더링
+    function renderCharts() {
+      // (1) 특별실별 이용률
+      const roomLabels = rooms.map((r) => r.name);
+      const roomCounts = rooms.map((r) =>
+        reservations.filter((item) => item.room_id === r.id).length
+      );
+
+      if (charts.room) charts.room.destroy();
+      charts.room = new Chart(document.getElementById("roomChart"), {
+        type: "doughnut",
+        data: {
+          labels: roomLabels,
+          datasets: [{
+            data: roomCounts,
+            backgroundColor: ["#2e8b57", "#ec6d8f", "#52b788", "#f4978e", "#74c69d", "#ffb5a7"]
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom" } }
+        }
+      });
+
+      // (2) 요일 × 교시별 혼잡도 (월~금 기준 1~6교시 누적 막대)
+      const dayLabels = ["월", "화", "수", "목", "금"];
+      const periodColors = ["#a7f3d0", "#6ee7b7", "#34d399", "#f9a8d4", "#f472b6", "#ec4899"];
+      const periodDatasets = [1, 2, 3, 4, 5, 6].map((p, idx) => ({
+        label: `${p}교시`,
+        backgroundColor: periodColors[idx],
+        data: [1, 2, 3, 4, 5].map((dow) =>
+          reservations.filter((item) => {
+            const [y, m, d] = item.reserve_date.split("-").map(Number);
+            const day = new Date(y, m - 1, d).getDay(); // 월=1 ~ 금=5
+            return day === dow && item.period === p;
+          }).length
+        )
+      }));
+
+      if (charts.congestion) charts.congestion.destroy();
+      charts.congestion = new Chart(document.getElementById("congestionChart"), {
+        type: "bar",
+        data: { labels: dayLabels, datasets: periodDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { stacked: true },
+            y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 } }
+          },
+          plugins: { legend: { position: "bottom" } }
+        }
+      });
+
+      // (3) 학년별 이용 횟수 (1~6학년)
+      const gradeLabels = ["1학년", "2학년", "3학년", "4학년", "5학년", "6학년"];
+      const gradeCounts = [1, 2, 3, 4, 5, 6].map((g) =>
+        reservations.filter((item) => item.grade === g).length
+      );
+
+      if (charts.grade) charts.grade.destroy();
+      charts.grade = new Chart(document.getElementById("gradeChart"), {
+        type: "bar",
+        data: {
+          labels: gradeLabels,
+          datasets: [{
+            label: "이용 횟수",
+            data: gradeCounts,
+            backgroundColor: ["#2e8b57", "#ec6d8f", "#40916c", "#f28482", "#52b788", "#f6bd60"],
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1 } }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    // 앱 시작
+    loadInitialData();
+  </script>
+</body>
+</html>
